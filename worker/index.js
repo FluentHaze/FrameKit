@@ -1,10 +1,12 @@
+import { createPng } from "./png.js";
+
 const page = `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111d32">
-  <meta name="description" content="设置尺寸、颜色和文字，即刻生成可直接嵌入网页的占位图 URL。">
+  <meta name="description" content="设置尺寸、颜色和文字，即刻生成可下载、可嵌入网页的 PNG 占位图。">
   <title>FrameKit · 占位图工坊</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23111d32'/%3E%3Crect x='12' y='15' width='40' height='34' rx='6' fill='none' stroke='%23fb735f' stroke-width='5'/%3E%3Ccircle cx='24' cy='26' r='4' fill='%23fb735f'/%3E%3Cpath d='m17 43 11-12 9 8 7-6 6 10' fill='none' stroke='%23fb735f' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <style>
@@ -52,11 +54,19 @@ const page = `<!doctype html>
     .color-input input[type=color]::-moz-color-swatch { border: 1px solid rgba(0,0,0,.08); border-radius: 6px; }
     .color-input input[type=text] { padding-left: 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
     .hint { margin: 9px 0 0; color: #98a4b5; font-size: 12px; line-height: 1.5; }
-    .options { display: flex; align-items: center; gap: 15px; padding-top: 7px; }
-    .toggle { display: inline-flex; align-items: center; gap: 9px; color: #34455f; font-size: 14px; font-weight: 650; cursor: pointer; }
-    .toggle input { width: 17px; height: 17px; margin: 0; accent-color: #536fd0; }
-    .radius-value { margin-left: auto; color: #74839a; font: 700 13px ui-monospace, SFMono-Regular, Consolas, monospace; }
-    #radius { width: 100%; margin: 11px 0 0; accent-color: #536fd0; }
+    .render-control { display: grid; gap: 14px; }
+    .control-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+    .control-label { color: #34455f; font-size: 14px; font-weight: 700; }
+    .radius-value { flex: none; color: #546681; font: 700 13px ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .radius-slider { --progress: 0%; position: relative; display: block; min-width: 0; height: 36px; margin-top: -12px; border-radius: 10px; cursor: ew-resize; touch-action: none; }
+    .radius-slider:focus-visible { outline: 2px solid #536fd0; outline-offset: 2px; }
+    .radius-track { pointer-events: none; position: absolute; inset: 15px 11px auto; height: 6px; border-radius: 9px; background: linear-gradient(90deg, #536fd0 var(--progress), #dfe6f2 var(--progress)); }
+    .radius-thumb { position: absolute; top: 50%; left: var(--progress); width: 19px; height: 19px; transform: translate(-50%, -50%); border: 2px solid #536fd0; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #13294436; }
+    .control-switch { width: 46px; height: 27px; flex: none; padding: 2px; display: flex; align-items: center; border-radius: 99px; border: 1px solid #b7c4d9; background: #e1e7f1; }
+    .switch-knob { display: block; width: 21px; height: 21px; flex: none; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #13294436; transition: transform .18s ease; }
+    .control-switch[aria-checked="true"] { border-color: #4662c1; background: #4662c1; }
+    .control-switch[aria-checked="true"] .switch-knob { transform: translateX(19px); }
+    .retina-row { border-top: 1px solid #e6ebf3; padding-top: 12px; }
     .field-error { min-height: 20px; margin: 15px 0 0; color: #bd4050; font-size: 13px; font-weight: 600; }
     .result-panel { min-width: 0; padding: 28px; }
     .result-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
@@ -84,6 +94,9 @@ const page = `<!doctype html>
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
     .guide { margin-top: 30px; padding: 29px; }
     .guide h2 { margin: 0 0 8px; font-size: 19px; }
+    .guide-steps { margin: 12px 0; padding-inline-start: 1.4em; color: #34455f; line-height: 1.75; }
+    .guide-steps li + li { margin-top: 6px; }
+    .example a { text-underline-offset: 3px; color: #3859b2; }
     .guide > p { margin: 0; color: #6f7f95; font-size: 14px; line-height: 1.7; }
     .examples { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 19px; }
     .example { min-width: 0; padding: 17px; border: 1px solid #e5eaf2; border-radius: 10px; background: #fbfcff; }
@@ -92,26 +105,43 @@ const page = `<!doctype html>
     .footer { display: flex; justify-content: space-between; gap: 15px; padding: 24px 0 35px; border-top: 1px solid #e0e5ed; color: #8391a5; font-size: 12px; }
     .footer strong { color: #273b59; }
     @media (max-width: 1020px) { .shell { width: min(100% - 48px, 760px); } .intro { display: block; } .intro-description { margin-top: 15px; } .workspace { grid-template-columns: 1fr; } }
-    @media (max-width: 620px) { .shell { width: calc(100% - 32px); } .topbar-inner { min-height: 68px; } .intro { padding: 36px 0 26px; } h1 { font-size: 35px; } .control-panel, .result-panel, .guide { padding: 21px; border-radius: 15px; } .preview-stage { min-height: 245px; padding: 16px; } .preview-stage img { max-height: 220px; } .examples { grid-template-columns: 1fr; } .footer { flex-wrap: wrap; } }
+    @media (max-width: 620px) { .link-row { flex-wrap: wrap; } .link-row button { min-height: 44px; } .shell { width: calc(100% - 32px); } .topbar-inner { min-height: 68px; } .intro { padding: 36px 0 26px; } h1 { font-size: 35px; } .control-panel, .result-panel, .guide { padding: 21px; border-radius: 15px; } .preview-stage { min-height: 245px; padding: 16px; } .preview-stage img { max-height: 220px; } .examples { grid-template-columns: 1fr; } .footer { flex-wrap: wrap; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
   </style>
 </head>
 <body>
   <header class="topbar"><div class="shell topbar-inner"><a class="brand" href="/" aria-label="FrameKit 首页"><span class="brand-mark" aria-hidden="true">▧</span>FrameKit</a><a class="nav-link" href="#guide">使用说明</a></div></header>
   <main class="shell">
-    <section class="intro" aria-labelledby="page-title"><div><p class="eyebrow">PLACEHOLDER IMAGE STUDIO</p><h1 id="page-title">图片没到位，布局先到位。</h1></div><p class="intro-description">设好尺寸、颜色和文字，马上得到一条可直接用于网页的占位图链接。</p></section>
+    <section class="intro" aria-labelledby="page-title"><div><p class="eyebrow">PLACEHOLDER IMAGE STUDIO</p><h1 id="page-title">图片没到位，布局先到位。</h1></div><p class="intro-description">设好尺寸、颜色和文字，下载 PNG，或复制链接直接嵌入网页。</p></section>
     <div class="workspace">
       <form class="panel control-panel" id="builder" novalidate>
         <h2 class="panel-title"><span class="title-icon" aria-hidden="true">▦</span>图片设置</h2>
         <div class="field"><label for="width">图片尺寸</label><div class="dimension-grid"><div class="input-wrap"><input id="width" name="width" type="number" min="1" max="4000" value="800" aria-label="宽度"><span class="unit">宽 px</span></div><div class="input-wrap"><input id="height" name="height" type="number" min="1" max="4000" value="450" aria-label="高度"><span class="unit">高 px</span></div></div><div class="presets" aria-label="常用尺寸"><button type="button" data-size="800x450">16:9</button><button type="button" data-size="600x600">1:1</button><button type="button" data-size="800x600">4:3</button><button type="button" data-size="1200x400">横幅</button></div></div>
         <div class="field color-grid"><div><label for="background-text">背景颜色</label><div class="input-wrap color-input"><input id="background-picker" type="color" value="#dbe4f1" aria-label="选择背景颜色"><input id="background-text" type="text" value="#DBE4F1" maxlength="7" spellcheck="false" aria-label="背景颜色十六进制值"></div></div><div><label for="foreground-text">文字颜色</label><div class="input-wrap color-input"><input id="foreground-picker" type="color" value="#364f75" aria-label="选择文字颜色"><input id="foreground-text" type="text" value="#364F75" maxlength="7" spellcheck="false" aria-label="文字颜色十六进制值"></div></div></div>
-        <div class="field"><label for="image-text">图片文字</label><div class="input-wrap"><input id="image-text" type="text" maxlength="60" placeholder="留空则显示图片尺寸"></div><p class="hint">支持中文、英文和数字，最多 60 个字符。</p></div>
-        <div class="field"><label for="radius">圆角</label><div class="options"><label class="toggle" for="retina"><input id="retina" type="checkbox">高清 2×</label><output class="radius-value" id="radius-value" for="radius">0 px</output></div><input id="radius" type="range" min="0" max="80" value="0"></div>
+        <div class="field"><label for="image-text">图片文字</label><div class="input-wrap"><input id="image-text" type="text" maxlength="120" placeholder="例如：你好 😁；留空则显示尺寸"></div><p class="hint">支持常用中文、英文、数字和常用 Emoji（如 😁），最多 60 个字符。</p></div>
+        <div class="field render-control">
+          <div class="control-row"><span class="control-label" id="radius-label">圆角</span><output class="radius-value" id="radius-value" for="radius">0 px</output></div>
+          <div id="radius" class="radius-slider" role="slider" tabindex="0" aria-labelledby="radius-label" aria-valuemin="0" aria-valuemax="80" aria-valuenow="0" aria-valuetext="0 像素"><span class="radius-track"><span class="radius-thumb"></span></span></div>
+          <div class="control-row retina-row"><span class="control-label" id="retina-label">高清 2×</span><button class="control-switch" id="retina" type="button" role="switch" aria-checked="false" aria-labelledby="retina-label"><span class="switch-knob" aria-hidden="true"></span></button></div>
+        </div>
         <p class="field-error" id="field-error" role="alert" aria-live="polite"></p>
       </form>
-      <section class="panel result-panel" aria-labelledby="preview-title"><div class="result-heading"><div><h2 id="preview-title">实时预览</h2><p id="preview-meta">800 × 450 px</p></div><span class="format-pill">SVG IMAGE</span></div><div class="preview-stage" id="preview-stage"><img id="preview-image" alt="当前设置生成的占位图"><span class="preview-message">输入有效尺寸和颜色后显示预览</span></div><div class="link-section"><label for="image-url">图片 URL</label><div class="link-row"><input id="image-url" type="text" readonly aria-label="生成的图片链接"><button class="primary-button" id="copy-url" type="button">复制链接</button></div><div class="result-actions"><button class="secondary-button" id="copy-html" type="button">复制 HTML 标签</button><a class="secondary-button" id="open-image" target="_blank" rel="noopener noreferrer">打开图片</a><a class="secondary-button" id="download-image" download="framekit-placeholder.svg">下载 SVG</a></div></div></section>
+      <section class="panel result-panel" aria-labelledby="preview-title"><div class="result-heading"><div><h2 id="preview-title">实时预览</h2><p id="preview-meta">800 × 450 px</p></div><span class="format-pill">PNG IMAGE</span></div><div class="preview-stage" id="preview-stage"><img id="preview-image" alt="当前设置生成的占位图"><span class="preview-message">输入有效尺寸和颜色后显示预览</span></div><div class="link-section"><label for="image-url">图片 URL</label><div class="link-row"><input id="image-url" type="text" readonly aria-label="生成的图片链接"><button class="primary-button" id="copy-url" type="button">复制图片链接</button></div><div class="result-actions"><button class="secondary-button" id="copy-html" type="button">复制 HTML 标签</button><a class="secondary-button" id="open-image" target="_blank" rel="noopener noreferrer">打开图片</a><a class="secondary-button" id="download-image" download="framekit-placeholder.png">下载 PNG</a></div></div></section>
     </div>
-    <section class="panel guide" id="guide" aria-labelledby="guide-title"><h2 id="guide-title">直接写进你的页面</h2><p>图片由这个站点按 URL 参数实时生成。把链接放进 img 标签或 CSS background-image 即可；尺寸以像素为单位，颜色使用十六进制。</p><div class="examples"><div class="example"><strong>指定尺寸</strong><code>/300x200/</code></div><div class="example"><strong>设置背景与文字色</strong><code>/800x450/dbe4f1/364f75/</code></div><div class="example"><strong>添加文字与高清模式</strong><code>/800x450/?text=Hello&amp;retina=1</code></div></div></section>
+    <section class="panel guide" id="guide" aria-labelledby="guide-title">
+      <h2 id="guide-title">如何使用 FrameKit</h2>
+      <ol class="guide-steps">
+        <li><strong>设定样式：</strong>填写宽高、背景色和文字色。文字可留空，默认在图片上显示尺寸。</li>
+        <li><strong>下载 PNG：</strong>确认预览后点「下载 PNG」，可将图片拖进设计稿或项目。勾选「高清 2×」会按两倍像素输出。</li>
+        <li><strong>嵌入网页：</strong>点「复制图片链接」或「复制 HTML 标签」。直接用于 <code>&lt;img&gt;</code> 或 CSS <code>background-image</code>。</li>
+      </ol>
+      <p>URL 格式：<code>/宽x高/背景色/文字色.png?text=自定义文字</code>。颜色用十六进制；圆角外侧保留透明。避免把私密信息写进可分享的图片 URL。</p>
+      <div class="examples">
+        <div class="example"><strong>基础 PNG</strong><a href="/300x200.png?v=2"><code>/300x200.png</code></a></div>
+        <div class="example"><strong>指定颜色与文字</strong><a href="/800x450/DBE4F1/364F75.png?text=Hello&amp;v=2"><code>/800x450/DBE4F1/364F75.png?text=Hello</code></a></div>
+        <div class="example"><strong>高清 2× + 透明圆角</strong><a href="/800x450.png?retina=1&amp;radius=24&amp;v=2"><code>/800x450.png?retina=1&amp;radius=24</code></a></div>
+      </div>
+    </section>
   </main>
   <footer class="shell footer"><strong>FrameKit</strong><span>为设计稿和原型准备的轻量占位图工具。</span></footer>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -136,6 +166,42 @@ const page = `<!doctype html>
     const downloadImage = document.getElementById("download-image");
     const toast = document.getElementById("toast");
     let toastTimer;
+    let previewTimer;
+    let radius = 0;
+    let retina = false;
+    function setRadius(value) {
+      radius = Math.max(0, Math.min(80, Math.round(value)));
+      radiusField.setAttribute("aria-valuenow", String(radius));
+      radiusField.setAttribute("aria-valuetext", radius + " 像素");
+      radiusField.style.setProperty("--progress", (radius / 80 * 100) + "%");
+      document.getElementById("radius-value").value = radius + " px";
+    }
+    function setRetina(value) {
+      retina = value;
+      retinaField.setAttribute("aria-checked", String(retina));
+    }
+    function radiusFromPointer(event) {
+      const track = radiusField.querySelector(".radius-track").getBoundingClientRect();
+      setRadius((event.clientX - track.left) / track.width * 80);
+      update();
+    }
+    radiusField.addEventListener("pointerdown", function (event) {
+      if (!event.isPrimary || event.button !== 0) return;
+      radiusField.focus();
+      radiusField.setPointerCapture(event.pointerId);
+      radiusFromPointer(event);
+    });
+    radiusField.addEventListener("pointermove", function (event) {
+      if (radiusField.hasPointerCapture(event.pointerId)) radiusFromPointer(event);
+    });
+    radiusField.addEventListener("keydown", function (event) {
+      const keys = { ArrowLeft: radius - 1, ArrowDown: radius - 1, ArrowRight: radius + 1, ArrowUp: radius + 1, Home: 0, End: 80, PageDown: radius - 10, PageUp: radius + 10 };
+      if (!Object.hasOwn(keys, event.key)) return;
+      event.preventDefault();
+      setRadius(keys[event.key]);
+      update();
+    });
+    retinaField.addEventListener("click", function () { setRetina(!retina); update(); });
 
     function color(value) {
       const match = value.trim().replace(/^#/, "");
@@ -146,32 +212,39 @@ const page = `<!doctype html>
     function buildUrl() {
       const width = Number(widthField.value);
       const height = Number(heightField.value);
-      const scale = retinaField.checked ? 2 : 1;
+      const scale = retina ? 2 : 1;
       const background = color(backgroundText.value);
       const foreground = color(foregroundText.value);
       if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width * scale > 4000 || height * scale > 4000 || width * height * scale * scale > 8000000) throw new Error("尺寸需为正整数，输出不超过 4000 px 和 800 万像素");
       if (!background || !foreground) throw new Error("请输入有效的十六进制颜色");
       if (Array.from(textField.value).length > 60) throw new Error("图片文字不能超过 60 个字符");
-      const result = new URL("/" + width + "x" + height + "/" + background + "/" + foreground + "/", location.origin);
+      const result = new URL("/" + width + "x" + height + "/" + background + "/" + foreground + ".png", location.origin);
       if (textField.value.trim()) result.searchParams.set("text", textField.value.trim());
-      if (retinaField.checked) result.searchParams.set("retina", "1");
-      if (Number(radiusField.value) > 0) result.searchParams.set("radius", radiusField.value);
+      if (retina) result.searchParams.set("retina", "1");
+      if (radius > 0) result.searchParams.set("radius", String(radius));
+      result.searchParams.set("v", "2");
       return result;
     }
-    function update() {
-      document.getElementById("radius-value").value = radiusField.value + " px";
+    function update(immediate = false) {
+      clearTimeout(previewTimer);
       try {
         const url = buildUrl();
         errorField.textContent = "";
         urlField.value = url.href;
         previewStage.classList.remove("is-empty");
         previewStage.classList.add("is-loading");
-        previewImage.src = url.href;
-        document.getElementById("preview-meta").textContent = widthField.value + " × " + heightField.value + " px" + (retinaField.checked ? " · 2× 高清" : "");
+        const loadPreview = function () {
+          if (previewImage.src === url.href && previewImage.naturalWidth) previewStage.classList.remove("is-loading");
+          else previewImage.src = url.href;
+        };
+        if (immediate === true) loadPreview();
+        else previewTimer = setTimeout(loadPreview, 150);
+        document.getElementById("preview-meta").textContent = widthField.value + " × " + heightField.value + " px" + (retina ? " · 2× 高清" : "");
         copyUrlButton.disabled = false;
         copyHtmlButton.disabled = false;
         openImage.href = url.href;
         downloadImage.href = url.href;
+        downloadImage.download = "framekit-" + Number(widthField.value) * (retina ? 2 : 1) + "x" + Number(heightField.value) * (retina ? 2 : 1) + ".png";
       } catch (error) {
         errorField.textContent = error.message;
         urlField.value = "";
@@ -207,7 +280,7 @@ const page = `<!doctype html>
       } catch { showToast("复制失败，请手动选取链接"); }
       finally { field?.remove(); }
     }
-    form.addEventListener("input", update);
+    form.addEventListener("input", function () { update(); });
     form.addEventListener("submit", function (event) { event.preventDefault(); });
     backgroundPicker.addEventListener("input", function () { backgroundText.value = backgroundPicker.value.toUpperCase(); update(); });
     foregroundPicker.addEventListener("input", function () { foregroundText.value = foregroundPicker.value.toUpperCase(); update(); });
@@ -256,16 +329,16 @@ const page = `<!doctype html>
             backgroundPicker.value = backgroundText.value;
             foregroundPicker.value = foregroundText.value;
             textField.value = input.text || "";
-            retinaField.checked = retina;
-            radiusField.value = String(input.radius || 0);
-            update();
+            setRetina(retina);
+            setRadius(input.radius || 0);
+            update(true);
             if (previewImage.decode) await previewImage.decode();
             return { url: urlField.value, width: input.width, height: input.height };
           },
         }, { signal: lifecycle.signal })).catch(function () {});
       } catch {}
     }
-    update();
+    update(true);
   </script>
 </body>
 </html>`;
@@ -279,12 +352,8 @@ function normalizeColor(value) {
   return { hex: `#${raw.toUpperCase()}`, opacity: alpha / 255 };
 }
 
-function escapeXml(value) {
-  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[char]);
-}
-
 function parseImageRequest(url) {
-  const parts = url.pathname.split("/").filter(Boolean);
+  const parts = url.pathname.replace(/\.png$/i, "").split("/").filter(Boolean);
   if (parts.length < 1 || parts.length > 3) return null;
   const size = /^([1-9]\d{0,3})(?:x([1-9]\d{0,3}))?$/.exec(parts[0]);
   if (!size) return null;
@@ -297,7 +366,7 @@ function parseImageRequest(url) {
   if (retina !== null && retina !== "0" && retina !== "1") throw new Error("retina 只能为 0 或 1");
   const scale = retina === "1" ? 2 : 1;
   if (width * scale > 4000 || height * scale > 4000 || width * height * scale * scale > 8000000) throw new Error("输出尺寸不能超过 4000 px 或 800 万像素");
-  const text = (url.searchParams.get("text") || `${width} × ${height}`).trim().replace(/\s+/g, " ");
+  const text = url.searchParams.get("text")?.trim().replace(/\s+/g, " ") || `${width} × ${height}`;
   if ([...text].length > 60) throw new Error("文字不能超过 60 个字符");
   const radiusValue = url.searchParams.get("radius");
   if (radiusValue !== null && !/^\d{1,3}$/.test(radiusValue)) throw new Error("圆角须为 0–999 的整数");
@@ -309,36 +378,32 @@ function parseImageRequest(url) {
   return { width, height, background, foreground, text, radius: Math.min(radius, width / 2, height / 2), scale, requestedFontSize };
 }
 
-function createSvg(options) {
-  const { width, height, background, foreground, text, radius, scale, requestedFontSize } = options;
-  const weight = [...text].reduce((sum, char) => sum + (char.codePointAt(0) > 255 ? 1 : 0.6), 0);
-  const fit = Math.max(8, Math.min(width / Math.max(weight, 1) * 0.82, height * 0.32, 72));
-  const fontSize = Math.round(Math.min(requestedFontSize || fit, width, height));
-  const label = width < 55 || height < 25 ? "" : `<text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" fill="${foreground.hex}" fill-opacity="${foreground.opacity}" font-family="Arial, Noto Sans, sans-serif" font-size="${fontSize}" font-weight="650">${escapeXml(text)}</text>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${height * scale}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(text)}"><rect width="${width}" height="${height}" rx="${radius}" fill="${background.hex}" fill-opacity="${background.opacity}"/>${label}</svg>`;
-}
-
 export default {
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname === "/") {
-      return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff" } });
-    }
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+    if (url.pathname === "/") {
+      return new Response(request.method === "HEAD" ? null : page, { headers: { "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff" } });
+    }
+    let options;
     try {
-      const options = parseImageRequest(url);
-      if (!options) return new Response("Not found", { status: 404 });
-      return new Response(request.method === "HEAD" ? null : createSvg(options), {
+      options = parseImageRequest(url);
+    } catch (error) {
+      return new Response(error.message, { status: 400, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (!options) return new Response("Not found", { status: 404 });
+    try {
+      return new Response(request.method === "HEAD" ? null : await createPng(options), {
         headers: {
-          "content-type": "image/svg+xml; charset=utf-8",
+          "content-type": "image/png",
           "cache-control": "public, max-age=86400",
           "access-control-allow-origin": "*",
           "x-content-type-options": "nosniff",
           "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
         },
       });
-    } catch (error) {
-      return new Response(error.message, { status: 400, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+    } catch {
+      return new Response("PNG generation failed", { status: 500, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
     }
   },
 };
